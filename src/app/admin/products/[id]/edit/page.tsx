@@ -506,6 +506,7 @@ export default function EditProductPage({ params }: EditProductPageProps) {
         color: formData.get('color') as string || undefined,
         productId: formData.get('productId') as string || undefined,
         size: formData.get('size') as string || undefined,
+        unit: formData.get('unit') as string || undefined,
       };
 
       // Add tags if selected
