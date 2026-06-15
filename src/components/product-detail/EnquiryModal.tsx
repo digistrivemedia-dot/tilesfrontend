@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Image from "next/image";
 import { toast } from "sonner";
 
@@ -14,12 +14,20 @@ interface EnquiryModalProps {
         price?: number;
         images?: any[];
         img?: string;
+        unit?: string;
+        coverage?: number;
+        tilesPerBox?: number;
     };
+    // Pre-filled from the product page calculator
+    prefillSqft?: number;     // the sq.ft the user already entered
+    prefillBoxes?: number;    // the calculated boxes (used when entering by boxes)
 }
 
-export const EnquiryModal = ({ isOpen, onClose, product }: EnquiryModalProps) => {
+export const EnquiryModal = ({ isOpen, onClose, product, prefillSqft, prefillBoxes }: EnquiryModalProps) => {
     const [step, setStep] = useState(1);
     const [quantity, setQuantity] = useState(1);
+    // Pre-fill sq.ft from product page calculator if available
+    const [sqftInput, setSqftInput] = useState(prefillSqft ? String(prefillSqft) : '');
     const [formData, setFormData] = useState({
         name: "",
         phone: "",
@@ -28,9 +36,31 @@ export const EnquiryModal = ({ isOpen, onClose, product }: EnquiryModalProps) =>
     });
     const [isSubmitting, setIsSubmitting] = useState(false);
 
-    const productImage = product.images?.[0]?.url || product.img || "/placeholder.jpg";
+    const productImage = product.images?.find((i: any) => i.isFeatured)?.url || product.images?.[0]?.url || product.img || "/placeholder.jpg";
     const productPrice = product.price || 0;
-    const total = productPrice * quantity;
+
+    // Sq.ft calculator
+    const coveragePerBox = product.coverage || 0;
+    const isSqftProduct = product.unit === 'Sq.ft' && coveragePerBox > 0;
+    const sqftNum = parseFloat(sqftInput) || 0;
+    // Boxes = ceiling of sqft / coverage (no wastage factor)
+    const boxesNeeded = sqftNum > 0
+        ? Math.max(1, Math.ceil(sqftNum / coveragePerBox))
+        : (prefillBoxes ?? 1);
+    const actualCoverage = boxesNeeded * coveragePerBox;
+
+    // For sq.ft products quantity = boxes; for others = manual input
+    const effectiveQuantity = isSqftProduct ? boxesNeeded : quantity;
+    const total = productPrice * effectiveQuantity;
+
+    // Sync prefill values from the product page into modal state whenever it opens.
+    // useState initializer only runs once, so we need this effect for subsequent opens.
+    useEffect(() => {
+        if (isOpen) {
+            setSqftInput(prefillSqft ? String(prefillSqft) : '');
+            setStep(1); // always start at step 1
+        }
+    }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
         setFormData({
@@ -41,7 +71,13 @@ export const EnquiryModal = ({ isOpen, onClose, product }: EnquiryModalProps) =>
 
     const handleNextStep = () => {
         if (step === 1) {
-            if (quantity < 1) {
+            // For sq.ft products: valid if we have either sqft input OR prefilled boxes
+            const hasSqftValue = sqftNum > 0 || (prefillBoxes !== undefined && prefillBoxes >= 1);
+            if (isSqftProduct && !hasSqftValue) {
+                toast.error("Please enter the Sq.ft you need");
+                return;
+            }
+            if (!isSqftProduct && quantity < 1) {
                 toast.error("Please select at least 1 quantity");
                 return;
             }
@@ -79,16 +115,21 @@ export const EnquiryModal = ({ isOpen, onClose, product }: EnquiryModalProps) =>
         return;
       }
 
-      const enquiryData = {
+      const enquiryData: any = {
         productId,
         productName: product.name,
-        quantity,
+        quantity: effectiveQuantity,
         totalPrice: total,
         customerName: formData.name,
         customerPhone: formData.phone,
         customerCity: formData.city,
         message: formData.message
       };
+      if (isSqftProduct && sqftNum > 0) {
+        enquiryData.sqft = sqftNum;
+        enquiryData.boxes = boxesNeeded;
+        enquiryData.totalCoverage = actualCoverage;
+      }
 
       const response = await fetch(`${API_BASE_URL}/enquiries`, {
         method: 'POST',
@@ -109,6 +150,7 @@ export const EnquiryModal = ({ isOpen, onClose, product }: EnquiryModalProps) =>
       // Reset and close
       setStep(1);
       setQuantity(1);
+      setSqftInput(prefillSqft ? String(prefillSqft) : '');
       setFormData({ name: "", phone: "", city: "", message: "" });
       onClose();
     } catch (error: any) {
@@ -206,28 +248,44 @@ export const EnquiryModal = ({ isOpen, onClose, product }: EnquiryModalProps) =>
                                         )}
                                     </div>
 
-                                    {/* Quantity */}
-                                    <div className="flex items-center gap-2">
-                                        <button
-                                            onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                                            className="w-8 h-8 rounded-lg border border-gray-300 flex items-center justify-center hover:bg-gray-100 transition-colors"
-                                        >
-                                            -
-                                        </button>
-                                        <input
-                                            type="number"
-                                            value={quantity}
-                                            onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
-                                            className="w-16 text-center border border-gray-300 rounded-lg py-1"
-                                            min="1"
-                                        />
-                                        <button
-                                            onClick={() => setQuantity(quantity + 1)}
-                                            className="w-8 h-8 rounded-lg border border-gray-300 flex items-center justify-center hover:bg-gray-100 transition-colors"
-                                        >
-                                            +
-                                        </button>
-                                    </div>
+                                    {/* Quantity — sq.ft calculator or simple +/- */}
+                                    {isSqftProduct ? (
+                                        <div className="flex-1 space-y-2">
+                                            {/* Sq.ft row */}
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-xs font-semibold text-slate-600 w-12">Sq.ft</span>
+                                                <input type="number" min="0" step="0.01" placeholder="e.g. 150"
+                                                    value={sqftInput} onChange={(e) => setSqftInput(e.target.value)}
+                                                    className="flex-1 px-3 py-1.5 border-2 border-orange-400 rounded-lg text-center font-bold text-slate-800 focus:outline-none focus:border-orange-500 bg-orange-50 text-sm"
+                                                />
+                                            </div>
+                                            <div className="flex items-center gap-1 text-xs text-slate-400 justify-center">── OR ──</div>
+                                            {/* Boxes row */}
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-xs font-semibold text-slate-600 w-12">Boxes</span>
+                                                <input type="number" min="1" placeholder="1"
+                                                    value={sqftNum > 0 ? boxesNeeded : ''}
+                                                    onChange={(e) => { const b = Math.max(1, parseInt(e.target.value) || 1); setSqftInput(String((b * coveragePerBox).toFixed(2))); }}
+                                                    className="flex-1 px-3 py-1.5 border-2 border-slate-300 rounded-lg text-center font-bold text-slate-800 focus:outline-none focus:border-orange-400 bg-white text-sm"
+                                                />
+                                            </div>
+                                            {sqftNum > 0 && (
+                                                <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1">
+                                                    {boxesNeeded} box{boxesNeeded > 1 ? 'es' : ''} · covers {actualCoverage.toFixed(2)} Sq.ft
+                                                </p>
+                                            )}
+                                        </div>
+                                    ) : (
+                                        <div className="flex items-center gap-2">
+                                            <button onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                                                className="w-8 h-8 rounded-lg border border-gray-300 flex items-center justify-center hover:bg-gray-100 transition-colors">-</button>
+                                            <input type="number" value={quantity}
+                                                onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
+                                                className="w-16 text-center border border-gray-300 rounded-lg py-1" min="1" />
+                                            <button onClick={() => setQuantity(quantity + 1)}
+                                                className="w-8 h-8 rounded-lg border border-gray-300 flex items-center justify-center hover:bg-gray-100 transition-colors">+</button>
+                                        </div>
+                                    )}
 
                                     {/* Total */}
                                     <div className="text-right min-w-[80px]">
@@ -323,10 +381,27 @@ export const EnquiryModal = ({ isOpen, onClose, product }: EnquiryModalProps) =>
                                         <span className="text-gray-600">Product:</span>
                                         <span className="font-medium text-slate-900">{product.name}</span>
                                     </div>
-                                    <div className="flex justify-between text-sm">
-                                        <span className="text-gray-600">Quantity:</span>
-                                        <span className="font-medium text-slate-900">{quantity} Box(es)</span>
-                                    </div>
+                                    {isSqftProduct && sqftNum > 0 ? (
+                                        <>
+                                            <div className="flex justify-between text-sm">
+                                                <span className="text-gray-600">Sq.ft required:</span>
+                                                <span className="font-medium text-slate-900">{sqftNum} Sq.ft</span>
+                                            </div>
+                                            <div className="flex justify-between text-sm">
+                                                <span className="text-gray-600">Boxes ordered:</span>
+                                                <span className="font-medium text-slate-900">{boxesNeeded} Box{boxesNeeded > 1 ? 'es' : ''}</span>
+                                            </div>
+                                            <div className="flex justify-between text-sm">
+                                                <span className="text-gray-600">Total coverage:</span>
+                                                <span className="font-medium text-slate-900">{actualCoverage.toFixed(2)} Sq.ft</span>
+                                            </div>
+                                        </>
+                                    ) : (
+                                        <div className="flex justify-between text-sm">
+                                            <span className="text-gray-600">Quantity:</span>
+                                            <span className="font-medium text-slate-900">{effectiveQuantity} Box{effectiveQuantity > 1 ? 'es' : ''}</span>
+                                        </div>
+                                    )}
                                     {productPrice > 0 && (
                                         <div className="flex justify-between text-sm pt-2 border-t border-gray-200">
                                             <span className="text-gray-600">Total:</span>

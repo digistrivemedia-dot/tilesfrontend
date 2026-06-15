@@ -80,6 +80,7 @@ export default function EditProductPage({ params }: EditProductPageProps) {
   const [featuredImageIndex, setFeaturedImageIndex] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const [specCount, setSpecCount] = useState(2);
+  const [selectedUnit, setSelectedUnit] = useState('');
   const [careItems, setCareItems] = useState<Array<{ id: string; title: string; description: string }>>([
     { id: crypto.randomUUID?.() || Math.random().toString(36), title: '', description: '' },
   ]);
@@ -195,6 +196,7 @@ export default function EditProductPage({ params }: EditProductPageProps) {
 
       if (result.success) {
         setProduct(result.product);
+        setSelectedUnit(result.product.unit || '');
 
         // Set existing images
         if (result.product.images && result.product.images.length > 0) {
@@ -506,7 +508,9 @@ export default function EditProductPage({ params }: EditProductPageProps) {
         color: formData.get('color') as string || undefined,
         productId: formData.get('productId') as string || undefined,
         size: formData.get('size') as string || undefined,
-        unit: formData.get('unit') as string || undefined,
+        unit: selectedUnit || undefined,
+        coverage: formData.get('coverage') ? Number(formData.get('coverage')) : undefined,
+        tilesPerBox: formData.get('tilesPerBox') ? Number(formData.get('tilesPerBox')) : undefined,
       };
 
       // Add tags if selected
@@ -883,7 +887,12 @@ export default function EditProductPage({ params }: EditProductPageProps) {
                 {/* Unit */}
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-2">Unit</label>
-                  <select name="unit" defaultValue={product.unit || ''} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent transition-all">
+                  <select
+                    name="unit"
+                    value={selectedUnit}
+                    onChange={(e) => setSelectedUnit(e.target.value)}
+                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent transition-all"
+                  >
                     <option value="">Select unit</option>
                     {Unit.map((unit) => (
                       <option key={unit} value={unit}>{unit}</option>
@@ -891,9 +900,41 @@ export default function EditProductPage({ params }: EditProductPageProps) {
                   </select>
                 </div>
 
+                {selectedUnit === 'Sq.ft' && (
+                  <>
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">
+                        Coverage per Box (Sq.ft)
+                        <span className="ml-1 text-xs text-slate-500">— How many sq.ft does 1 box cover?</span>
+                      </label>
+                      <input
+                        name="coverage"
+                        type="number"
+                        step="0.01"
+                        placeholder="e.g. 8.61"
+                        defaultValue={product.coverage || ''}
+                        className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent transition-all"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">
+                        Tiles per Box
+                        <span className="ml-1 text-xs text-slate-500">— Number of tiles in 1 box</span>
+                      </label>
+                      <input
+                        name="tilesPerBox"
+                        type="number"
+                        placeholder="e.g. 4"
+                        defaultValue={product.tilesPerBox || ''}
+                        className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent transition-all"
+                      />
+                    </div>
+                  </>
+                )}
+
                 {/* Price */}
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Price (₹)</label>
+                  <label className="block text-sm font-medium text-slate-700 mb-2">Price (₹) {selectedUnit === 'Sq.ft' ? '— per Box' : ''}</label>
                   <input
                     name="price"
                     type="number"

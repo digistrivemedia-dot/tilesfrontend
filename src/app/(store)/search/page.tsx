@@ -95,13 +95,18 @@ const Search = async ({ searchParams }: SearchProps) => {
   // Client-side filtering
   let filteredProducts = allProducts;
 
-  // Filter by search query
+  // Filter by search query — match against name, description, category slug/name, subcategory slug, and tags
   if (q) {
     const searchLower = q.toLowerCase();
     filteredProducts = filteredProducts.filter((product: ProductWithVariants) =>
       product.name?.toLowerCase().includes(searchLower) ||
       product.description?.toLowerCase().includes(searchLower) ||
-      product.category?.toLowerCase().includes(searchLower)
+      product.category?.toLowerCase().includes(searchLower) ||
+      (product as any).categoryName?.toLowerCase().includes(searchLower) ||
+      (product as any).subcategory?.toLowerCase().includes(searchLower) ||
+      (product as any).subcategoryName?.toLowerCase().includes(searchLower) ||
+      (product.tags && Array.isArray(product.tags) &&
+        product.tags.some((t: string) => t.toLowerCase().includes(searchLower)))
     );
   }
 
@@ -115,15 +120,25 @@ const Search = async ({ searchParams }: SearchProps) => {
           if (slugsInHierarchy.includes(product.category)) return true;
         }
 
+        // 2. Also check subcategory against the hierarchy
+        const subcategory = (product as any).subcategory;
+        if (subcategory) {
+          const slugsInHierarchy = categorySlugMap.get(selectedSlug) || [selectedSlug];
+          if (slugsInHierarchy.includes(subcategory)) return true;
+        }
+
         const slugLower = selectedSlug.toLowerCase();
 
-        // 2. Fallback: match against product.brand (e.g. "godrej" from nav dropdown)
+        // 3. Fallback: match against product.brand.name (brand is an object with name & logo)
         const brand = (product as any).brand;
-        if (brand && brand.toLowerCase() === slugLower) return true;
+        const brandName = brand?.name || (typeof brand === 'string' ? brand : '');
+        if (brandName && brandName.toLowerCase() === slugLower) return true;
 
-        // 3. Fallback: match against product.subcategory slug
-        const subcategory = (product as any).subcategory;
-        if (subcategory && subcategory.toLowerCase() === slugLower) return true;
+        // 4. Fallback: also try brand.name as slug (e.g. "Johnson Tiles" → "johnson-tiles")
+        if (brandName) {
+          const brandSlug = brandName.toLowerCase().replace(/\s+/g, '-');
+          if (brandSlug === slugLower) return true;
+        }
 
         return false;
       });
@@ -180,9 +195,13 @@ const Search = async ({ searchParams }: SearchProps) => {
     );
   }
 
-  // Filter by sizes
+  // Filter by sizes — checks variant sizes AND the product-level size field
   if (sizes.length > 0) {
     filteredProducts = filteredProducts.filter((product: ProductWithVariants) => {
+      // Check the product-level size field first
+      const productSize = (product as any).size;
+      if (productSize && sizes.includes(productSize)) return true;
+
       // Check variants for sizes
       if (product.variants && product.variants.length > 0) {
         return product.variants.some((variant: { size?: string; sizes?: string[] }) => {

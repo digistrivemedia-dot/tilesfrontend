@@ -36,6 +36,9 @@ const tagConfig: Record<string, { color: string; emoji: string }> = {
 export const ProductItem = ({ product }: ProductItemProps) => {
   const { name, id, img, price, category, variants } = product;
   const cuttedPrice = (product as any).cuttedPrice;
+  const unit: string = (product as any).unit || '';
+  const coverage: number = (product as any).coverage || 0;
+  const isSqftProduct = unit === 'Sq.ft' && coverage > 0;
   const tags: string[] = (product as any).tags || [];
   const shortDescription = (product as any).shortDescription || (product as any).description || "";
   const discount = price > 0 && cuttedPrice > price
@@ -110,7 +113,10 @@ export const ProductItem = ({ product }: ProductItemProps) => {
                     <p className="text-sm text-gray-400 line-through">₹{cuttedPrice.toFixed(0)}</p>
                   )}
                 </div>
-                <p className="text-xs text-gray-500">per unit</p>
+                <p className="text-xs text-gray-500">per {unit === 'Sq.ft' ? 'box' : (unit || 'unit')}</p>
+                {isSqftProduct && (
+                  <p className="text-xs text-orange-500 font-medium">{coverage} Sq.ft/box</p>
+                )}
               </>
             ) : (
               <>
@@ -191,6 +197,9 @@ export const ProductItem = ({ product }: ProductItemProps) => {
           name: name,
           price: price,
           img: img,
+          unit: (product as any).unit,
+          coverage: (product as any).coverage,
+          tilesPerBox: (product as any).tilesPerBox,
         }}
       />
     </div>

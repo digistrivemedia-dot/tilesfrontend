@@ -17,13 +17,15 @@ export const useCartMutation = () => {
       stripeId: string;
       productId: number;
       quantity?: number;
+      sqft?: number;
+      coveragePerBox?: number;
     }) => {
-      const { variantId, size, stripeId, productId, quantity = 1 } = params;
+      const { variantId, size, stripeId, productId, quantity = 1, sqft, coveragePerBox } = params;
 
       const response = await fetch("/api/user/cart", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ variantId, size, stripeId, productId, quantity }),
+        body: JSON.stringify({ variantId, size, stripeId, productId, quantity, sqft, coveragePerBox }),
       });
 
       if (!response.ok) {
@@ -42,6 +44,8 @@ export const useCartMutation = () => {
       stripeId: string;
       productId: number;
       quantity?: number;
+      sqft?: number;
+      coveragePerBox?: number;
     }) => {
       const { variantId, size, stripeId, productId, quantity = 1 } = params;
 

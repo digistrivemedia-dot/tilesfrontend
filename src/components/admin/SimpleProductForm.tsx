@@ -159,6 +159,8 @@ export function SimpleProductForm() {
     color: '',
     size: '',
     unit: 'inches',
+    coverage: '',
+    tilesPerBox: '',
     price: '',
     cuttedPrice: '',
     stock: '100'
@@ -489,6 +491,9 @@ export function SimpleProductForm() {
       if (finish) requestBody.finish = finish;
       if (color) requestBody.color = color;
       if (size) requestBody.size = size;
+      if (mainFormValues.unit) requestBody.unit = mainFormValues.unit;
+      if (mainFormValues.coverage) requestBody.coverage = Number(mainFormValues.coverage);
+      if (mainFormValues.tilesPerBox) requestBody.tilesPerBox = Number(mainFormValues.tilesPerBox);
 
 
       requestBody.hasVariants = hasVariants;
@@ -573,6 +578,8 @@ export function SimpleProductForm() {
         color: '',
         size: '',
         unit: 'inches',
+        coverage: '',
+        tilesPerBox: '',
         price: '',
         cuttedPrice: '',
         stock: '100'
@@ -844,8 +851,42 @@ export function SimpleProductForm() {
                   </select>
                 </div>
 
+                {mainFormValues.unit === 'Sq.ft' && (
+                  <>
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">
+                        Coverage per Box (Sq.ft)
+                        <span className="ml-1 text-xs text-slate-500">— How many sq.ft does 1 box cover?</span>
+                      </label>
+                      <input
+                        name="coverage"
+                        type="number"
+                        step="0.01"
+                        placeholder="e.g. 8.61"
+                        value={mainFormValues.coverage}
+                        onChange={(e) => setMainFormValues({ ...mainFormValues, coverage: e.target.value })}
+                        className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent transition-all"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">
+                        Tiles per Box
+                        <span className="ml-1 text-xs text-slate-500">— Number of tiles in 1 box</span>
+                      </label>
+                      <input
+                        name="tilesPerBox"
+                        type="number"
+                        placeholder="e.g. 4"
+                        value={mainFormValues.tilesPerBox}
+                        onChange={(e) => setMainFormValues({ ...mainFormValues, tilesPerBox: e.target.value })}
+                        className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent transition-all"
+                      />
+                    </div>
+                  </>
+                )}
+
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Price (₹)</label>
+                  <label className="block text-sm font-medium text-slate-700 mb-2">Price (₹) {mainFormValues.unit === 'Sq.ft' ? '— per Box' : ''}</label>
                   <input
                     name="price"
                     type="number"

@@ -27,6 +27,9 @@ export const ProductInfo = ({ product, onVariantChange }: ProductInfoProps) => {
     product.finish || product.variants[0]?.finish || ""
   );
   const [quantity, setQuantity] = useState(1);
+  const [sqftInput, setSqftInput] = useState('');
+  const [boxesInput, setBoxesInput] = useState('');
+  const [lastEdited, setLastEdited] = useState<'sqft' | 'boxes'>('sqft');
 
   const { data: session } = useSession();
   const { add: addToCart, isAdding } = useCartMutation();
@@ -122,13 +125,49 @@ export const ProductInfo = ({ product, onVariantChange }: ProductInfoProps) => {
   const currentStock = selectedVariant?.stock || product.stock;
   const currentMRP = selectedVariant?.cuttedPrice || product.cuttedPrice;
 
+  // Sq.ft calculator logic — only active when unit is Sq.ft and coverage is set
+  const coveragePerBox: number = product.coverage || 0;
+  const isSqftProduct = product.unit === 'Sq.ft' && coveragePerBox > 0;
+
+  // Dual-mode calculator:
+  // 'sqft' mode — user typed sq.ft, waste is applied, boxes are calculated
+  // 'boxes' mode — user typed boxes directly, no waste re-applied
+  const sqftNum = parseFloat(sqftInput) || 0;
+  const boxesNum = parseInt(boxesInput) || 0;
+  const hasInput = (lastEdited === 'sqft' && sqftNum > 0) || (lastEdited === 'boxes' && boxesNum > 0);
+
+  let boxesNeeded: number;
+  let actualCoverage: number;
+
+  if (lastEdited === 'sqft' && sqftNum > 0) {
+    boxesNeeded = Math.max(1, Math.ceil(sqftNum / coveragePerBox));
+    actualCoverage = boxesNeeded * coveragePerBox;
+  } else if (lastEdited === 'boxes' && boxesNum > 0) {
+    boxesNeeded = Math.max(1, boxesNum);
+    actualCoverage = boxesNeeded * coveragePerBox;
+  } else {
+    boxesNeeded = 1;
+    actualCoverage = coveragePerBox;
+  }
+
+  // Price per sqft for display
+  const pricePerSqft = coveragePerBox > 0 ? currentPrice / coveragePerBox : 0;
+
   const handleAddToCart = () => {
+    if (isSqftProduct && !hasInput) {
+      toast.error("Please enter the Sq.ft or Boxes you need before adding to cart");
+      return;
+    }
     addToCart({
       size: selectedSize || "default",
       variantId: selectedVariant?.id || product.id,
       stripeId: selectedVariant?.stripeId || `product_${product.id}`,
       productId: product.id,
-      quantity: quantity,
+      quantity: isSqftProduct ? boxesNeeded : quantity,
+      ...(isSqftProduct && hasInput && {
+        sqft: lastEdited === 'sqft' ? sqftNum : actualCoverage,
+        coveragePerBox,
+      }),
     });
 
     toast.success("Added to cart!");
@@ -216,7 +255,7 @@ export const ProductInfo = ({ product, onVariantChange }: ProductInfoProps) => {
                   </span>
                 </>
               )}
-              <span className="text-sm text-slate-600">/ unit</span>
+              <span className="text-sm text-slate-600">/ {product.unit === 'Sq.ft' ? 'box' : 'unit'}</span>
             </>
           ) : (
             <>
@@ -233,7 +272,7 @@ export const ProductInfo = ({ product, onVariantChange }: ProductInfoProps) => {
               currentStock > 10 ? 'text-yellow-600' :
                 'text-red-600'
               }`}>
-              {currentStock} units available
+              {currentStock} {product.unit === 'Sq.ft' ? 'boxes' : 'units'} available
             </span>
           </div>
         )}
@@ -262,57 +301,23 @@ export const ProductInfo = ({ product, onVariantChange }: ProductInfoProps) => {
               // Find the variant for this color to get its featured image
               const variantForColor = allVariantOptions.find((v: any) => v.color === color);
 
-              console.log(`\n🔍 ========== Debugging Color: ${color} ==========`);
-              console.log('Variant found:', variantForColor);
-              console.log('Variant has images:', variantForColor?.images);
-              console.log('Images array:', JSON.stringify(variantForColor?.images, null, 2));
-              console.log('Images count:', variantForColor?.images?.length);
-
               // Get the featured image from variant
               let variantImage = null;
 
               if (variantForColor?.images && Array.isArray(variantForColor.images) && variantForColor.images.length > 0) {
-                console.log(`📸 ${color} has ${variantForColor.images.length} images`);
-
-                // Log each image
-                variantForColor.images.forEach((img: any, idx: number) => {
-                  console.log(`  Image ${idx}:`, {
-                    url: img.url,
-                    isFeatured: img.isFeatured,
-                    type: typeof img.isFeatured
-                  });
-                });
-
-                // First, try to find the featured image
                 const featuredImage = variantForColor.images.find((img: any) => img.isFeatured === true);
-
-                if (featuredImage) {
-                  variantImage = featuredImage.url;
-                  console.log(`✅ ${color}: Found featured image:`, featuredImage.url);
-                } else {
-                  // If no featured image, use the first image
-                  variantImage = variantForColor.images[0]?.url;
-                  console.log(`📸 ${color}: No featured image, using first:`, variantImage);
-                }
-              } else {
-                console.log(`⚠️ ${color}: No images array or empty`);
+                variantImage = featuredImage?.url || variantForColor.images[0]?.url;
               }
 
               // Fallback to main product image if variant has no images
               if (!variantImage) {
-                console.log(`🔄 ${color}: Falling back to product images`);
                 if (product.images && Array.isArray(product.images) && product.images.length > 0) {
                   const productFeaturedImage = product.images.find((img: any) => img.isFeatured === true);
                   variantImage = productFeaturedImage?.url || product.images[0]?.url;
-                  console.log(`🔄 ${color}: Using product image:`, variantImage);
                 } else {
                   variantImage = product.img || '/placeholder-image.jpg';
-                  console.log(`⚠️ ${color}: Using fallback:`, variantImage);
                 }
               }
-
-              console.log(`🎨 ${color}: FINAL IMAGE:`, variantImage);
-              console.log(`========================================\n`);
 
               // Is this color available for the currently selected size?
               const isColorAvailable = colorsForSelectedSize.includes(color);
@@ -424,68 +429,208 @@ export const ProductInfo = ({ product, onVariantChange }: ProductInfoProps) => {
         </div>
       )}
 
-      {/* Finish and Quantity - Side by Side */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Available Finishes */}
-        {uniqueFinishes.length > 0 && (
-          <div>
-            <h3 className="text-sm font-semibold text-slate-800 mb-3">Select Finish</h3>
-            <select
-              value={selectedFinish}
-              onChange={(e) => {
-                console.log('✨ Finish Selected:', e.target.value);
-                setSelectedFinish(e.target.value);
-              }}
-              className="w-full px-4 py-3 bg-white border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500 transition-all font-medium text-slate-700"
-            >
-              <option value="">Choose finish...</option>
-              {uniqueFinishes.map((finish: any) => (
-                <option key={finish} value={finish}>
-                  {finish.charAt(0).toUpperCase() + finish.slice(1)}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+      {/* Finish selector — always full row when sq.ft product, else side-by-side with quantity */}
+      {isSqftProduct ? (
+        <>
+          {/* Finish — full width for sq.ft products */}
+          {uniqueFinishes.length > 0 && (
+            <div>
+              <h3 className="text-sm font-semibold text-slate-800 mb-3">Select Finish</h3>
+              <select
+                value={selectedFinish}
+                onChange={(e) => setSelectedFinish(e.target.value)}
+                className="w-full px-4 py-3 bg-white border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500 transition-all font-medium text-slate-700"
+              >
+                <option value="">Choose finish...</option>
+                {uniqueFinishes.map((finish: any) => (
+                  <option key={finish} value={finish}>
+                    {finish.charAt(0).toUpperCase() + finish.slice(1)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
-        {/* Select Quantity */}
-        <div>
-          <h3 className="text-sm font-semibold text-slate-800 mb-3">Select Quantity</h3>
-          <div className="flex items-center gap-4">
-            <div className="flex items-center border-2 border-gray-300 rounded-lg">
-              <button
-                onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                className="px-4 py-2 text-xl font-semibold text-slate-700 hover:bg-gray-100 transition-colors"
+          {/* ── Sq.ft Tile Calculator ── */}
+          <div className="border border-slate-200 rounded-xl overflow-hidden">
+            {/* Header */}
+            <div className="flex items-center justify-between px-4 py-3 bg-slate-50 border-b border-slate-200">
+              <h3 className="text-sm font-semibold text-slate-800">Select Quantity</h3>
+              <a
+                href="/calculator"
+                className="flex items-center gap-1 text-xs text-orange-600 hover:text-orange-700 font-medium"
               >
-                −
-              </button>
-              <input
-                type="number"
-                value={quantity}
-                onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
-                className="w-20 text-center py-2 font-semibold text-slate-800 focus:outline-none bg-white"
-                min="1"
-              />
-              <button
-                onClick={() => setQuantity(quantity + 1)}
-                className="px-4 py-2 text-xl font-semibold text-slate-700 hover:bg-gray-100 transition-colors"
-              >
-                +
-              </button>
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 11h.01M12 11h.01M15 11h.01M4 19h16a2 2 0 002-2V7a2 2 0 00-2-2H4a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                </svg>
+                How much do I need? Calculate Now
+              </a>
             </div>
 
+            {/* Size Guide thumbnail */}
+            {product.images && product.images.length > 0 && (
+              <div className="px-4 pt-3 flex items-center gap-3">
+                <div className="w-14 h-14 rounded-lg overflow-hidden border border-slate-200 flex-shrink-0">
+                  <img
+                    src={(product.images.find((i: any) => i.isFeatured) || product.images[0])?.url}
+                    alt={product.name}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <div className="text-xs text-slate-500">
+                  <div className="font-medium text-slate-700">{product.size || 'Size Guide'}</div>
+                  {product.tilesPerBox && <div>{product.tilesPerBox} tiles/box · {coveragePerBox} Sq.ft/box</div>}
+                  {pricePerSqft > 0 && <div className="text-orange-600 font-medium">₹{pricePerSqft.toFixed(2)} per Sq.ft</div>}
+                </div>
+              </div>
+            )}
+
+
+            {/* Sq.ft row */}
+            <div className="px-4 pt-4">
+              <div className="flex items-center gap-3">
+                <span className="w-20 text-sm font-semibold text-slate-700 flex-shrink-0">Sq. ft.</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="Enter Sq.ft"
+                  value={lastEdited === 'boxes' ? (boxesNum > 0 ? (boxesNum * coveragePerBox).toFixed(2) : '') : sqftInput}
+                  onChange={(e) => {
+                    setSqftInput(e.target.value);
+                    setLastEdited('sqft');
+                  }}
+                  className="flex-1 px-4 py-3 border-2 border-orange-400 rounded-lg text-center text-xl font-bold text-slate-800 focus:outline-none focus:border-orange-500 bg-orange-50"
+                />
+              </div>
+            </div>
+
+            {/* OR divider */}
+            <div className="flex items-center px-4 py-2 gap-3">
+              <div className="flex-1 h-px bg-slate-200" />
+              <span className="text-xs font-bold text-slate-400">OR</span>
+              <div className="flex-1 h-px bg-slate-200" />
+            </div>
+
+            {/* Boxes row */}
+            <div className="px-4 pb-4">
+              <div className="flex items-center gap-3">
+                <span className="w-20 text-sm font-semibold text-slate-700 flex-shrink-0">Boxes</span>
+                <input
+                  type="number"
+                  min="1"
+                  placeholder="1"
+                  value={lastEdited === 'sqft' ? (sqftNum > 0 ? String(boxesNeeded) : '') : boxesInput}
+                  onChange={(e) => {
+                    setBoxesInput(e.target.value);
+                    setLastEdited('boxes');
+                  }}
+                  className="flex-1 px-4 py-3 border-2 border-slate-300 rounded-lg text-center text-xl font-bold text-slate-800 focus:outline-none focus:border-orange-400 bg-white"
+                />
+              </div>
+            </div>
+
+            {/* Helper message */}
+            <div className={`mx-4 mb-4 px-3 py-2.5 rounded-lg text-xs border ${
+              hasInput && lastEdited === 'sqft' && sqftNum !== actualCoverage
+                ? 'bg-amber-50 border-amber-200 text-amber-800'
+                : hasInput
+                ? 'bg-green-50 border-green-200 text-green-800'
+                : 'bg-slate-50 border-slate-200 text-slate-600'
+            }`}>
+              {hasInput ? (
+                lastEdited === 'sqft' ? (
+                  // Only show rounding warning if the entered value isn't already a perfect box multiple
+                  sqftNum !== actualCoverage ? (
+                    <>Quantity to be ordered in full boxes. So please enter <strong>{actualCoverage.toFixed(2)} Sq.ft</strong> for exactly {boxesNeeded} {boxesNeeded === 1 ? 'box' : 'boxes'}.</>
+                  ) : (
+                    // Perfect match — no rounding needed
+                    <>✓ {boxesNeeded} {boxesNeeded === 1 ? 'box' : 'boxes'} selected, covering exactly <strong>{actualCoverage.toFixed(2)} Sq.ft</strong>.</>
+                  )
+                ) : (
+                  <>✓ {boxesNeeded} {boxesNeeded === 1 ? 'box' : 'boxes'} selected, covering {actualCoverage.toFixed(2)} Sq.ft total.</>
+                )
+              ) : (
+                <>Enter Sq.ft needed above. We&apos;ll calculate full boxes automatically (1 box = {coveragePerBox} Sq.ft).</>
+              )}
+            </div>
+
+            {/* Total Coverage Area */}
+            {hasInput && (
+              <div className="mx-4 mb-3 flex justify-between items-center py-2.5 px-3 bg-slate-50 rounded-lg border border-slate-200">
+                <span className="text-sm text-slate-600">Total Coverage Area</span>
+                <span className="text-sm font-bold text-slate-800">{actualCoverage.toFixed(2)} Sq.ft</span>
+              </div>
+            )}
+
+            {/* Total Amount */}
+            <div className="mx-4 mb-4 flex justify-between items-center py-3 px-4 bg-slate-900 text-white rounded-lg">
+              <div>
+                <div className="text-xs text-slate-400">Total Amount</div>
+                <div className="text-xs text-slate-400 mt-0.5">
+                  {hasInput ? boxesNeeded : 1} {(hasInput ? boxesNeeded : 1) === 1 ? 'box' : 'boxes'} × ₹{currentPrice}
+                </div>
+              </div>
+              <span className="text-2xl font-bold">
+                ₹{(currentPrice * (hasInput ? boxesNeeded : 1)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            </div>
           </div>
-        </div>
-      </div>
+        </>
+      ) : (
+        <>
+          {/* Non-sq.ft: Finish + Quantity side by side */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {uniqueFinishes.length > 0 && (
+              <div>
+                <h3 className="text-sm font-semibold text-slate-800 mb-3">Select Finish</h3>
+                <select
+                  value={selectedFinish}
+                  onChange={(e) => setSelectedFinish(e.target.value)}
+                  className="w-full px-4 py-3 bg-white border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500 transition-all font-medium text-slate-700"
+                >
+                  <option value="">Choose finish...</option>
+                  {uniqueFinishes.map((finish: any) => (
+                    <option key={finish} value={finish}>
+                      {finish.charAt(0).toUpperCase() + finish.slice(1)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div>
+              <h3 className="text-sm font-semibold text-slate-800 mb-3">Select Quantity</h3>
+              <div className="flex items-center gap-4">
+                <div className="flex items-center border-2 border-gray-300 rounded-lg">
+                  <button
+                    onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                    className="px-4 py-2 text-xl font-semibold text-slate-700 hover:bg-gray-100 transition-colors"
+                  >−</button>
+                  <input
+                    type="number"
+                    value={quantity}
+                    onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
+                    className="w-20 text-center py-2 font-semibold text-slate-800 focus:outline-none bg-white"
+                    min="1"
+                  />
+                  <button
+                    onClick={() => setQuantity(quantity + 1)}
+                    className="px-4 py-2 text-xl font-semibold text-slate-700 hover:bg-gray-100 transition-colors"
+                  >+</button>
+                </div>
+              </div>
+            </div>
+          </div>
 
-      {/* Total Price */}
-      <div className="bg-slate-900 text-white rounded-lg p-4">
-        <div className="flex justify-between items-center mb-1">
-          <span className="text-sm">Total Price:</span>
-          <span className="text-2xl font-bold">₹{(currentPrice * quantity).toFixed(0)}</span>
-        </div>
-
-      </div>
+          {/* Total Price for non-sq.ft */}
+          <div className="bg-slate-900 text-white rounded-lg p-4">
+            <div className="flex justify-between items-center">
+              <span className="text-sm">Total Price:</span>
+              <span className="text-2xl font-bold">₹{(currentPrice * quantity).toFixed(0)}</span>
+            </div>
+          </div>
+        </>
+      )}
 
       {/* Action Buttons */}
       <div className="flex gap-3">
@@ -582,11 +727,13 @@ export const ProductInfo = ({ product, onVariantChange }: ProductInfoProps) => {
         </a>
       </div>
 
-      {/* Enquiry Modal */}
+      {/* Enquiry Modal — pass pre-filled quantity so user doesn't have to re-enter */}
       <EnquiryModal
         isOpen={isEnquiryModalOpen}
         onClose={() => setIsEnquiryModalOpen(false)}
         product={product}
+        prefillSqft={isSqftProduct && hasInput && lastEdited === 'sqft' ? sqftNum : undefined}
+        prefillBoxes={isSqftProduct && hasInput ? boxesNeeded : undefined}
       />
     </div>
   );

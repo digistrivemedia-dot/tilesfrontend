@@ -20,6 +20,9 @@ interface HomeProductCardProps {
         cuttedPrice?: number;
         slug: string;
         variants?: any[];
+        unit?: string;
+        coverage?: number;
+        tilesPerBox?: number;
     };
 }
 
@@ -171,6 +174,9 @@ export const HomeProductCard = ({ product }: HomeProductCardProps) => {
                     name: product.name,
                     price: product.price,
                     img: product.image,
+                    unit: product.unit,
+                    coverage: product.coverage,
+                    tilesPerBox: product.tilesPerBox,
                 }}
             />
         </>

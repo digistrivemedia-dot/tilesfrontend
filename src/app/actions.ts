@@ -12,34 +12,32 @@ function transformProduct(backendProduct: any) {
   const mainImage = featuredImage || backendProduct.images?.[0];
 
   // Transform variants - use real variants if available, otherwise create default
+  // NOTE: The DB schema uses a simple `size` string field (e.g. "24x24"), not a `dimensions` object.
   let variants = [];
   if (backendProduct.hasVariants && backendProduct.variants && backendProduct.variants.length > 0) {
-    variants = backendProduct.variants.map((variant: any) => ({
-      productId: variant.productId || backendProduct.productId,
-      color: variant.color || backendProduct.color || 'Default',
-      size: variant.size || (backendProduct.dimensions ?
-        `${backendProduct.dimensions.length}x${backendProduct.dimensions.width} ${backendProduct.dimensions.unit}` :
-        ''),
-      sizes: variant.size ? [variant.size] : (backendProduct.dimensions ?
-        [`${backendProduct.dimensions.length}x${backendProduct.dimensions.width} ${backendProduct.dimensions.unit}`] :
-        []),
-      finish: variant.finish || backendProduct.finish,
-      price: variant.price || backendProduct.price,
-      stock: variant.stock || backendProduct.stock,
-      // FIX: Use variant's own images, fallback to product images if variant has none
-      images: variant.images && variant.images.length > 0 ? variant.images : backendProduct.images || []
-    }));
+    variants = backendProduct.variants.map((variant: any) => {
+      // Prefer the variant's own size, then fall back to the product-level size string
+      const variantSize = variant.size || backendProduct.size || '';
+      return {
+        productId: variant.productId || backendProduct.productId,
+        color: variant.color || backendProduct.color || 'Default',
+        size: variantSize,
+        sizes: variantSize ? [variantSize] : [],
+        finish: variant.finish || backendProduct.finish,
+        price: variant.price || backendProduct.price,
+        stock: variant.stock !== undefined ? variant.stock : backendProduct.stock,
+        // Use variant's own images; fallback to product images if variant has none
+        images: variant.images && variant.images.length > 0 ? variant.images : backendProduct.images || []
+      };
+    });
   } else {
-    // Create default variant from product data
+    // Create default variant from product-level data
+    const productSize = backendProduct.size || '';
     variants = [{
       productId: backendProduct.productId,
       color: backendProduct.color || 'Default',
-      size: backendProduct.dimensions ?
-        `${backendProduct.dimensions.length}x${backendProduct.dimensions.width} ${backendProduct.dimensions.unit}` :
-        '',
-      sizes: backendProduct.dimensions ?
-        [`${backendProduct.dimensions.length}x${backendProduct.dimensions.width} ${backendProduct.dimensions.unit}`] :
-        [],
+      size: productSize,
+      sizes: productSize ? [productSize] : [],
       finish: backendProduct.finish,
       price: backendProduct.price,
       stock: backendProduct.stock,
@@ -67,6 +65,8 @@ function transformProduct(backendProduct: any) {
     numOfReviews: backendProduct.numOfReviews || 0,
     // Tiles-specific fields
     productId: backendProduct.productId,
+    size: backendProduct.size,
+    unit: backendProduct.unit,
     material: backendProduct.material,
     finish: backendProduct.finish,
     color: backendProduct.color,
@@ -91,8 +91,11 @@ function transformProduct(backendProduct: any) {
 
 export async function getAllProducts() {
   try {
+    // NOTE: cache: 'no-store' is intentional — the response is >2MB and Next.js
+    // cannot cache it anyway (logs a warning). Using revalidate would serve stale
+    // data from an old cache entry. no-store guarantees fresh data every request.
     const response = await fetch(`${API_BASE_URL}/products/all`, {
-      next: { revalidate: 300 }, // Cache for 5 minutes
+      cache: 'no-store',
     });
 
     if (!response.ok) {

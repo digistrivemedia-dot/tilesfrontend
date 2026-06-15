@@ -151,6 +151,8 @@ export const CartProducts = ({
                   size={cartItem.size}
                   quantity={cartItem.quantity}
                   variant={variant}
+                  sqft={(cartItem as any).sqft}
+                  coveragePerBox={(cartItem as any).coveragePerBox}
                 />
               ))}
             </div>

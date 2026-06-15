@@ -51,13 +51,15 @@ export async function POST(request: NextRequest) {
   const items = cartStorage.get(userId) || [];
 
   // Ensure we have required fields
-  const itemData = {
+  const itemData: any = {
     variantId: body.variantId || body.productId,
     size: body.size || "default",
     stripeId: body.stripeId || `product_${body.productId}`,
     productId: body.productId,
     quantity: body.quantity || 1,
   };
+  if (body.sqft !== undefined) itemData.sqft = body.sqft;
+  if (body.coveragePerBox !== undefined) itemData.coveragePerBox = body.coveragePerBox;
 
   // Check if item already exists
   const existingItemIndex = items.findIndex(

@@ -207,7 +207,13 @@ export const FilterSidebar = ({
         colors.set(product.color, (colors.get(product.color) || 0) + 1);
       }
 
-      // Extract finishes, colors, and sizes from variants
+      // Count size from base product (for tiles/sq.ft products that store size as a top-level string)
+      const productSize = (product as any).size;
+      if (productSize) {
+        sizes.set(productSize, (sizes.get(productSize) || 0) + 1);
+      }
+
+      // Extract finishes, colors, and sizes from variants (may overlap with base product — Maps deduplicate)
       if (product.variants && product.variants.length > 0) {
         product.variants.forEach((variant: any) => {
           // Variant finishes
@@ -221,12 +227,12 @@ export const FilterSidebar = ({
           }
 
           // Variant sizes
-          if (variant.size) {
+          if (variant.size && variant.size !== productSize) {
             sizes.set(variant.size, (sizes.get(variant.size) || 0) + 1);
           }
           if (variant.sizes && Array.isArray(variant.sizes)) {
             variant.sizes.forEach((size: string) => {
-              if (size) {
+              if (size && size !== productSize) {
                 sizes.set(size, (sizes.get(size) || 0) + 1);
               }
             });
